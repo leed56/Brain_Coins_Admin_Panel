@@ -1,3 +1,5 @@
+import authFetch from './authFetch';
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
 export const getGeminiErrors = async (filters = {}) => {
@@ -11,7 +13,7 @@ export const getGeminiErrors = async (filters = {}) => {
       }
     });
 
-    const response = await fetch(`${API_BASE_URL}/gemini-errors?${queryParams}`);
+    const response = await authFetch(`${API_BASE_URL}/gemini-errors?${queryParams}`);
     
     if (!response.ok) {
       throw new Error(`Failed to fetch errors: ${response.status}`);
@@ -35,7 +37,7 @@ export const getGeminiErrors = async (filters = {}) => {
  */
 export const getGeminiErrorStats = async (days = 30) => {
   try {
-    const response = await fetch(`${API_BASE_URL}/gemini-errors/stats?days=${days}`);
+    const response = await authFetch(`${API_BASE_URL}/gemini-errors/stats?days=${days}`);
     
     if (!response.ok) {
       throw new Error(`Failed to fetch error stats: ${response.status}`);
@@ -59,7 +61,7 @@ export const getGeminiErrorStats = async (days = 30) => {
  */
 export const getGeminiErrorFilterOptions = async (days = 30) => {
   try {
-    const response = await fetch(`${API_BASE_URL}/gemini-errors/filters/options?days=${days}`);
+    const response = await authFetch(`${API_BASE_URL}/gemini-errors/filters/options?days=${days}`);
     
     if (!response.ok) {
       throw new Error(`Failed to fetch filter options: ${response.status}`);
@@ -83,7 +85,7 @@ export const getGeminiErrorFilterOptions = async (days = 30) => {
  */
 export const deleteGeminiError = async (errorId) => {
   try {
-    const response = await fetch(`${API_BASE_URL}/gemini-errors/${errorId}`, {
+    const response = await authFetch(`${API_BASE_URL}/gemini-errors/${errorId}`, {
       method: 'DELETE'
     });
     
@@ -109,7 +111,7 @@ export const deleteGeminiError = async (errorId) => {
  */
 export const clearOldGeminiErrors = async (days = 90) => {
   try {
-    const response = await fetch(`${API_BASE_URL}/gemini-errors/clear-old`, {
+    const response = await authFetch(`${API_BASE_URL}/gemini-errors/clear-old`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'

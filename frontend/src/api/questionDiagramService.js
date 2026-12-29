@@ -1,4 +1,5 @@
 import { uploadFile } from '../lib/supabaseStorage';
+import authFetch from './authFetch';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
@@ -14,7 +15,7 @@ export const uploadQuestionDiagram = async (questionId, file) => {
     const uploadResult = await uploadFile(file);
     
     // Update question with diagram path
-    const response = await fetch(`${API_BASE_URL}/questions/${questionId}/diagram`, {
+    const response = await authFetch(`${API_BASE_URL}/questions/${questionId}/diagram`, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
@@ -44,7 +45,7 @@ export const uploadQuestionDiagram = async (questionId, file) => {
  */
 export const deleteQuestionDiagram = async (questionId) => {
   try {
-    const response = await fetch(`${API_BASE_URL}/questions/${questionId}/diagram`, {
+    const response = await authFetch(`${API_BASE_URL}/questions/${questionId}/diagram`, {
       method: 'DELETE',
       credentials: 'include'
     });

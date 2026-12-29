@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Crown, Calendar, DollarSign, User, Phone } from 'lucide-react';
+import { X, Crown, Calendar, User, Phone } from 'lucide-react';
 import Button from '../ui/Button';
 import GlassCard from '../shared/GlassCard';
 import analyticsService from '../../api/analyticsService';
@@ -40,7 +40,10 @@ const PremiumManagementDialog = ({ student, isOpen, onClose, onSuccess }) => {
     const handlePlanChange = (selectedValue) => {
         const selectedPlan = planOptions.find(plan => plan.value === selectedValue);
         if (selectedPlan) {
-            setFormData(selectedPlan.data);
+            setFormData({
+                ...selectedPlan.data,
+                currency: 'LKR'
+            });
         }
     };
     useEffect(() => {
@@ -110,7 +113,11 @@ const PremiumManagementDialog = ({ student, isOpen, onClose, onSuccess }) => {
 
     const calculateExpiry = () => {
         const expiry = new Date();
-        expiry.setMonth(expiry.getMonth() + formData.months);
+        if (formData.interval === 'yearly') {
+            expiry.setFullYear(expiry.getFullYear() + 1);
+        } else {
+            expiry.setMonth(expiry.getMonth() + 1);
+        }
         return expiry.toLocaleDateString();
     };
 
@@ -176,10 +183,13 @@ const PremiumManagementDialog = ({ student, isOpen, onClose, onSuccess }) => {
                 {!student.isPremium ? (
                     <form onSubmit={handleSubmit} className="space-y-4">
                         <select
-                            value={Object.entries(planOptions).find(([key, plan]) =>
-                                plan.data.plan_type === formData.plan_type &&
-                                plan.data.interval === formData.interval
-                            )?.[0]}
+                            value={
+                                planOptions.find(
+                                    (plan) =>
+                                        plan.data.plan_type === formData.plan_type &&
+                                        plan.data.interval === formData.interval
+                                )?.value || 'monthly_individual'
+                            }
                             onChange={(e) => handlePlanChange(e.target.value)}
                             className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-royal-purple focus:border-transparent"
                             required
@@ -201,7 +211,7 @@ const PremiumManagementDialog = ({ student, isOpen, onClose, onSuccess }) => {
                                 </div>
                                 <div className="flex justify-between">
                                     <span>Amount:</span>
-                                    <span>${(formData.amount / 100).toFixed(2)}</span>
+                                    <span>LKR {(formData.amount / 100).toFixed(2)}</span>
                                 </div>
                                 <div className="flex justify-between font-medium">
                                     <span>Expires:</span>

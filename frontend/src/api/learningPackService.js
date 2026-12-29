@@ -1,10 +1,12 @@
+import authFetch from './authFetch';
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
 // Get learning packs (optionally filter by subject_id)
 export const getLearningPacks = async (subject_id) => {
   const url = new URL(`${API_BASE_URL}/learning-packs`);
   if (subject_id) url.searchParams.set('subject_id', subject_id);
-  const res = await fetch(url.toString(), {
+  const res = await authFetch(url.toString(), {
     method: 'GET',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
@@ -20,7 +22,7 @@ export const getLearningPacks = async (subject_id) => {
 
 // Get a single learning pack with subject
 export const getLearningPackWithSubject = async (id) => {
-  const res = await fetch(`${API_BASE_URL}/learning-packs/${id}`, {
+  const res = await authFetch(`${API_BASE_URL}/learning-packs/${id}`, {
     method: 'GET',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
@@ -36,7 +38,7 @@ export const getLearningPackWithSubject = async (id) => {
 
 // Create a new learning pack
 export const createLearningPack = async (payload) => {
-  const res = await fetch(`${API_BASE_URL}/learning-packs`, {
+  const res = await authFetch(`${API_BASE_URL}/learning-packs`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
@@ -57,7 +59,7 @@ export const analyzeDocument = async (fileUrl) => {
     throw new Error('fileUrl is required for analysis');
   }
 
-  const res = await fetch(`${API_BASE_URL}/learning-packs/analyze-document`, {
+  const res = await authFetch(`${API_BASE_URL}/learning-packs/analyze-document`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',

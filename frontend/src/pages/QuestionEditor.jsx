@@ -22,6 +22,37 @@ import { getLearningPacks } from '../api/learningPackService';
 import { uploadQuestionDiagram } from '../api/questionDiagramService';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/Dialog';
 
+const deriveQuestionLanguage = (question) => {
+  const rawLang = question?.learning_packs?.language || question?.language;
+  if (typeof rawLang === 'string' && rawLang.trim()) {
+    const lower = rawLang.trim().toLowerCase();
+    if (lower === 'ta' || lower === 'tamil') return 'Tamil';
+    if (lower === 'si' || lower === 'sinhala') return 'Sinhala';
+    if (lower === 'en' || lower === 'english') return 'English';
+  }
+  const text = question?.question_text || question?.question || question?.question_text_ta || question?.question_text_si || '';
+  if (typeof text === 'string' && text.length > 0) {
+    const cleaned = text.replace(/\\[a-zA-Z]+/g, ' ');
+    let ta = 0;
+    let si = 0;
+    let en = 0;
+    for (let i = 0; i < cleaned.length; i++) {
+      const code = cleaned.charCodeAt(i);
+      if (code >= 0x0B80 && code <= 0x0BFF) ta++;
+      else if (code >= 0x0D80 && code <= 0x0DFF) si++;
+      else if ((code >= 0x41 && code <= 0x5A) || (code >= 0x61 && code <= 0x7A)) en++;
+    }
+    const total = ta + si + en;
+    if (total > 0) {
+      if (ta >= 3 && ta / total >= 0.15 && ta >= si) return 'Tamil';
+      if (si >= 3 && si / total >= 0.15 && si > ta) return 'Sinhala';
+      if (ta > si && ta > en) return 'Tamil';
+      if (si > ta && si > en) return 'Sinhala';
+    }
+  }
+  return 'English';
+};
+
 const QuestionEditor = () => {
   // Data state
   const [questions, setQuestions] = useState([]);
@@ -58,7 +89,30 @@ const QuestionEditor = () => {
   const [totalPages, setTotalPages] = useState(1);
   const itemsPerPage = 12;
 
-  // Fetch data
+  // Fetch dropdown metadata once on mount (decoupled from questions fetch)
+  useEffect(() => {
+    const fetchDropdownData = async () => {
+      try {
+        const [subjectsResult, packsResult] = await Promise.all([
+          getSubjects(),
+          getLearningPacks()
+        ]);
+        setSubjects(subjectsResult || []);
+        setLearningPacks(packsResult || []);
+      } catch (error) {
+        console.error('Error fetching subjects/learning packs:', error);
+      }
+    };
+    fetchDropdownData();
+  }, []);
+
+  // Helper to update filters and reset pagination to page 1
+  const updateFilters = (nextFilters) => {
+    setCurrentPage(1);
+    setFilters(nextFilters);
+  };
+
+  // Fetch questions when page or filters change
   useEffect(() => {
     fetchData();
   }, [currentPage, filters]);
@@ -85,16 +139,10 @@ const QuestionEditor = () => {
         ...(filters.status !== 'all' && { is_active: filters.status === 'active' })
       };
 
-      const [questionsResult, subjectsResult, packsResult] = await Promise.all([
-        contentManagementService.getQuestions(apiFilters),
-        getSubjects(),
-        getLearningPacks()
-      ]);
+      const questionsResult = await contentManagementService.getQuestions(apiFilters);
 
       setQuestions(questionsResult.questions || []);
       setTotalPages(questionsResult.totalPages || 1);
-      setSubjects(subjectsResult || []);
-      setLearningPacks(packsResult || []);
     } catch (error) {
       console.error('Error fetching data:', error);
       setToast({ message: 'Failed to load questions', type: 'error' });
@@ -111,7 +159,7 @@ const QuestionEditor = () => {
       options: question.options || ['', '', '', ''],
       correct_answer: question.correct_answer || question.answer || '',
       explanation: question.explanation || question.explanations || '',
-      language: question.language || 'English',
+      language: deriveQuestionLanguage(question),
       blooms_taxonomy: question.blooms_taxonomy || question.bloom_level || 'Remember'
     });
     setIsEditModalOpen(true);
@@ -121,21 +169,30 @@ const QuestionEditor = () => {
     try {
       setIsSaving(true);
 
-      // Prepare data for API
+      // Prepare data for API (do not overwrite untouched localized columns with empty strings)
       const updateData = {
         question_text: editingQuestion.question_text,
-        question_text_si: editingQuestion.question_text_si || '',
-        question_text_ta: editingQuestion.question_text_ta || '',
         question_type: editingQuestion.question_type,
         difficulty: editingQuestion.difficulty,
         blooms_taxonomy: editingQuestion.blooms_taxonomy || editingQuestion.bloom_level || 'Remember',
         options: editingQuestion.options,
         correct_answer: editingQuestion.correct_answer,
         explanation: editingQuestion.explanation,
-        explanation_si: editingQuestion.explanation_si || '',
-        explanation_ta: editingQuestion.explanation_ta || '',
         is_active: editingQuestion.is_active
       };
+
+      if (editingQuestion.question_text_si) {
+        updateData.question_text_si = editingQuestion.question_text_si;
+      }
+      if (editingQuestion.question_text_ta) {
+        updateData.question_text_ta = editingQuestion.question_text_ta;
+      }
+      if (editingQuestion.explanation_si) {
+        updateData.explanation_si = editingQuestion.explanation_si;
+      }
+      if (editingQuestion.explanation_ta) {
+        updateData.explanation_ta = editingQuestion.explanation_ta;
+      }
 
       await updateQuestion(editingQuestion.id, updateData);
 
@@ -266,7 +323,7 @@ const QuestionEditor = () => {
                 <input
                   type="text"
                   value={filters.search}
-                  onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                  onChange={(e) => updateFilters({ ...filters, search: e.target.value })}
                   placeholder="Search questions..."
                   className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
@@ -278,7 +335,7 @@ const QuestionEditor = () => {
               <label className="block text-sm font-medium text-gray-700 mb-1">Subject</label>
               <select
                 value={filters.subject}
-                onChange={(e) => setFilters({ ...filters, subject: e.target.value, pack: '' })}
+                onChange={(e) => updateFilters({ ...filters, subject: e.target.value, pack: '' })}
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">All Subjects</option>
@@ -293,7 +350,7 @@ const QuestionEditor = () => {
               <label className="block text-sm font-medium text-gray-700 mb-1">Learning Pack</label>
               <select
                 value={filters.pack}
-                onChange={(e) => setFilters({ ...filters, pack: e.target.value })}
+                onChange={(e) => updateFilters({ ...filters, pack: e.target.value })}
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                 disabled={!filters.subject && !filters.grade && !filters.language && learningPacks.length === 0}
               >
@@ -304,8 +361,8 @@ const QuestionEditor = () => {
                     if (filters.subject && pack.subject_id !== filters.subject) {
                       return false;
                     }
-                    // Filter by grade
-                    if (filters.grade && !pack.grade.includes(`Grade ${filters.grade}`)) {
+                    // Filter by grade (guarded against null/undefined grade)
+                    if (filters.grade && !(pack.grade || '').includes(`Grade ${filters.grade}`)) {
                       return false;
                     }
                     // Filter by language
@@ -330,7 +387,7 @@ const QuestionEditor = () => {
               <label className="block text-sm font-medium text-gray-700 mb-1">Type</label>
               <select
                 value={filters.type}
-                onChange={(e) => setFilters({ ...filters, type: e.target.value })}
+                onChange={(e) => updateFilters({ ...filters, type: e.target.value })}
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">All Types</option>
@@ -345,7 +402,7 @@ const QuestionEditor = () => {
               <label className="block text-sm font-medium text-gray-700 mb-1">Difficulty</label>
               <select
                 value={filters.difficulty}
-                onChange={(e) => setFilters({ ...filters, difficulty: e.target.value })}
+                onChange={(e) => updateFilters({ ...filters, difficulty: e.target.value })}
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">All Difficulties</option>
@@ -362,7 +419,7 @@ const QuestionEditor = () => {
               <label className="block text-sm font-medium text-gray-700 mb-1">Grade</label>
               <select
                 value={filters.grade}
-                onChange={(e) => setFilters({ ...filters, grade: e.target.value })}
+                onChange={(e) => updateFilters({ ...filters, grade: e.target.value })}
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">All Grades</option>
@@ -376,7 +433,7 @@ const QuestionEditor = () => {
               <label className="block text-sm font-medium text-gray-700 mb-1">Language</label>
               <select
                 value={filters.language}
-                onChange={(e) => setFilters({ ...filters, language: e.target.value })}
+                onChange={(e) => updateFilters({ ...filters, language: e.target.value })}
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">All Languages</option>
@@ -391,7 +448,7 @@ const QuestionEditor = () => {
               <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
               <select
                 value={filters.status}
-                onChange={(e) => setFilters({ ...filters, status: e.target.value })}
+                onChange={(e) => updateFilters({ ...filters, status: e.target.value })}
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="all">All Status</option>
@@ -404,7 +461,7 @@ const QuestionEditor = () => {
             <div className="flex items-end">
               <Button
                 variant="outline"
-                onClick={() => setFilters({
+                onClick={() => updateFilters({
                   search: '', subject: '', pack: '', type: '', 
                   difficulty: '', language: '', grade: '', status: 'all'
                 })}
@@ -436,11 +493,9 @@ const QuestionEditor = () => {
                     <Badge variant={getDifficultyColor(question.difficulty)}>
                       {question.difficulty}
                     </Badge>
-                    {question.language && (
-                      <Badge variant="secondary" className="text-xs">
-                        {question.language}
-                      </Badge>
-                    )}
+                    <Badge variant="secondary" className="text-xs">
+                      {deriveQuestionLanguage(question)}
+                    </Badge>
                   </div>
                   <div className="flex items-center space-x-1">
                     {question.is_active ? (

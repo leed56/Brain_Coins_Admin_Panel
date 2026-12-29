@@ -74,7 +74,12 @@ router.get('/', async (req, res) => {
 
   } catch (error) {
     console.error('Error fetching Gemini errors:', error);
-    await logGeminiError(error, req, '/api/gemini-errors');
+    await logGeminiError({
+      errorType: 'server_error',
+      errorMessage: error.message,
+      stack: error.stack,
+      endpoint: '/api/gemini-errors'
+    });
     res.status(500).json({ 
       success: false, 
       error: error.message 
@@ -134,22 +139,42 @@ router.get('/stats', async (req, res) => {
       return acc;
     }, {});
 
-    // Get most common errors
-    const { data: commonErrors, error: commonError } = await supabaseAdmin
+    // Get most common errors (bounded fetch & JS aggregation)
+    const { data: recentErrors, error: commonError } = await supabaseAdmin
       .from('gemini_error_logs')
-      .select('error_message, error_type, count')
+      .select('error_message, error_type')
       .gte('created_at', sinceDate)
-      .order('count', { ascending: false })
-      .limit(10);
+      .limit(2000);
 
     if (commonError) throw commonError;
+
+    const errorGroupMap = new Map();
+    for (const row of recentErrors || []) {
+      const msg = row.error_message || 'Unknown error';
+      const type = row.error_type || 'unknown';
+      const key = `${type}::${msg}`;
+      const existing = errorGroupMap.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        errorGroupMap.set(key, {
+          error_message: msg,
+          error_type: type,
+          count: 1
+        });
+      }
+    }
+
+    const commonErrors = Array.from(errorGroupMap.values())
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 10);
 
     const stats = {
       total: typeStats.length,
       byType: errorCountByType,
       byDay: errorCountByDay,
       byEndpoint: errorCountByEndpoint,
-      commonErrors: commonErrors || [],
+      commonErrors,
       timeRange: {
         days: parseInt(days),
         since: sinceDate
@@ -163,7 +188,12 @@ router.get('/stats', async (req, res) => {
 
   } catch (error) {
     console.error('Error fetching Gemini error stats:', error);
-    await logGeminiError(error, req, '/api/gemini-errors/stats');
+    await logGeminiError({
+      errorType: 'server_error',
+      errorMessage: error.message,
+      stack: error.stack,
+      endpoint: '/api/gemini-errors/stats'
+    });
     res.status(500).json({ 
       success: false, 
       error: error.message 
@@ -202,7 +232,12 @@ router.get('/:id', async (req, res) => {
 
   } catch (error) {
     console.error('Error fetching Gemini error:', error);
-    await logGeminiError(error, req, '/api/gemini-errors/:id');
+    await logGeminiError({
+      errorType: 'server_error',
+      errorMessage: error.message,
+      stack: error.stack,
+      endpoint: '/api/gemini-errors/:id'
+    });
     res.status(500).json({ 
       success: false, 
       error: error.message 
@@ -266,7 +301,12 @@ router.get('/filters/options', async (req, res) => {
 
   } catch (error) {
     console.error('Error fetching filter options:', error);
-    await logGeminiError(error, req, '/api/gemini-errors/filters/options');
+    await logGeminiError({
+      errorType: 'server_error',
+      errorMessage: error.message,
+      stack: error.stack,
+      endpoint: '/api/gemini-errors/filters/options'
+    });
     res.status(500).json({ 
       success: false, 
       error: error.message 
@@ -298,7 +338,12 @@ router.delete('/:id', async (req, res) => {
 
   } catch (error) {
     console.error('Error deleting Gemini error:', error);
-    await logGeminiError(error, req, '/api/gemini-errors/:id');
+    await logGeminiError({
+      errorType: 'server_error',
+      errorMessage: error.message,
+      stack: error.stack,
+      endpoint: '/api/gemini-errors/:id'
+    });
     res.status(500).json({ 
       success: false, 
       error: error.message 
@@ -319,7 +364,7 @@ router.post('/clear-old', async (req, res) => {
       .from('gemini_error_logs')
       .delete()
       .lt('created_at', cutoffDate)
-      .select('count');
+      .select('id');
 
     if (error) {
       throw error;
@@ -330,12 +375,18 @@ router.post('/clear-old', async (req, res) => {
     res.json({
       success: true,
       message: `Cleared ${deletedCount} error logs older than ${days} days`,
+      deletedCount,
       deleted_count: deletedCount
     });
 
   } catch (error) {
     console.error('Error clearing old Gemini errors:', error);
-    await logGeminiError(error, req, '/api/gemini-errors/clear-old');
+    await logGeminiError({
+      errorType: 'server_error',
+      errorMessage: error.message,
+      stack: error.stack,
+      endpoint: '/api/gemini-errors/clear-old'
+    });
     res.status(500).json({ 
       success: false, 
       error: error.message 

@@ -61,13 +61,18 @@ const ContentManagement = ({ onNavigate }) => {
         activeQuestions: 0
     });
 
-    // Fetch all content data
-    const fetchContentData = async (currentFilters = {}, paginationOptions = {}) => {
+    // Fetch content data (only fetch questions when on questions tab or explicitly requested)
+    const fetchContentData = async (currentFilters = {}, paginationOptions = {}, options = {}) => {
         try {
             setRefreshing(true);
 
+            const includeQuestions =
+                options.includeQuestions !== undefined
+                    ? options.includeQuestions
+                    : activeTab === 'questions';
+
             // Build filters based on current selections
-            const filters = {};
+            const apiFilters = {};
 
             // Only add language filter if a specific language is selected
             if (currentFilters.language && currentFilters.language !== 'All Languages') {
@@ -75,21 +80,21 @@ const ContentManagement = ({ onNavigate }) => {
                     currentFilters.language === 'Sinhala' ? 'si' :
                         currentFilters.language === 'Tamil' ? 'ta' :
                             currentFilters.language;
-                filters.language = apiLanguage;
+                apiFilters.language = apiLanguage;
             }
 
             // Add other filters if they exist
             if (currentFilters.subject_id && currentFilters.subject_id !== 'All Subjects') {
-                filters.subject_id = currentFilters.subject_id;
+                apiFilters.subject_id = currentFilters.subject_id;
             }
 
             // Add grade filter if specified
             if (currentFilters.grade && currentFilters.grade !== 'All Grades') {
-                filters.grade = currentFilters.grade;
+                apiFilters.grade = currentFilters.grade;
             }
 
             // For questions, also include pack_id if selected
-            const questionFilters = { ...filters };
+            const questionFilters = { ...apiFilters };
             if (currentFilters.pack_id && currentFilters.pack_id !== 'All Learning Packs') {
                 questionFilters.pack_id = currentFilters.pack_id;
             }
@@ -101,7 +106,7 @@ const ContentManagement = ({ onNavigate }) => {
             };
 
             const packsFilters = {
-                ...filters,
+                ...apiFilters,
                 page: paginationOptions.learningPacksPage || pagination.learningPacks.currentPage,
                 limit: 10 // 10 items per page
             };
@@ -109,43 +114,40 @@ const ContentManagement = ({ onNavigate }) => {
             const questionsFilters = {
                 ...questionFilters,
                 page: paginationOptions.questionsPage || pagination.questions.currentPage,
-                limit: 100 // 100 items per page
+                limit: 25 // 25 items per page (capped at 50 on backend)
             };
 
-
-
-
-            // Fetch all data in parallel
+            // Fetch subjects & packs, and only fetch questions when needed
             const [subjectsResult, packsResult, questionsResult] = await Promise.all([
-                contentManagementService.getSubjects(subjectsFilters), // Now with pagination
+                contentManagementService.getSubjects(subjectsFilters),
                 contentManagementService.getLearningPacks(packsFilters),
-                contentManagementService.getQuestions(questionsFilters)
+                includeQuestions ? contentManagementService.getQuestions(questionsFilters) : Promise.resolve(null)
             ]);
-
-            // Debug logging to check what backend returns
-            console.log('Questions Result Debug:', {
-                total: questionsResult.total,
-                overallStats: questionsResult.overallStats,
-                questionsLength: questionsResult.questions?.length
-            });
 
             setSubjects(subjectsResult.subjects || []);
             setLearningPacks(packsResult.learningPacks || []);
-            setQuestions(questionsResult.questions || []);
 
-            // Backend now handles language filtering, so use results directly
             const filteredSubjects = subjectsResult.subjects || [];
             const filteredPacks = packsResult.learningPacks || [];
-            const filteredQuestions = questionsResult.questions || [];
 
-            setFilteredData({
-                subjects: filteredSubjects,
-                learningPacks: filteredPacks,
-                questions: filteredQuestions
-            });
+            if (questionsResult) {
+                const filteredQuestions = questionsResult.questions || [];
+                setQuestions(filteredQuestions);
+                setFilteredData({
+                    subjects: filteredSubjects,
+                    learningPacks: filteredPacks,
+                    questions: filteredQuestions
+                });
+            } else {
+                setFilteredData(prev => ({
+                    ...prev,
+                    subjects: filteredSubjects,
+                    learningPacks: filteredPacks
+                }));
+            }
 
             // Update pagination state
-            setPagination({
+            setPagination(prev => ({
                 subjects: {
                     currentPage: subjectsResult.page || 1,
                     totalPages: subjectsResult.totalPages || 1,
@@ -156,15 +158,16 @@ const ContentManagement = ({ onNavigate }) => {
                     totalPages: packsResult.totalPages || 1,
                     totalItems: packsResult.total || 0
                 },
-                questions: {
-                    currentPage: questionsResult.page || 1,
-                    totalPages: questionsResult.totalPages || 1,
-                    totalItems: questionsResult.total || 0
-                }
-            });
+                questions: questionsResult
+                    ? {
+                        currentPage: questionsResult.page || 1,
+                        totalPages: questionsResult.totalPages || 1,
+                        totalItems: questionsResult.total || 0
+                    }
+                    : prev.questions
+            }));
 
             // Use overall statistics from backend instead of calculating from current page data
-
             const subjectsStats = subjectsResult.overallStats || {
                 total: subjectsResult.total || 0,
                 active: filteredSubjects?.filter(s => s.is_active)?.length || 0,
@@ -178,23 +181,30 @@ const ContentManagement = ({ onNavigate }) => {
                 premium: filteredPacks?.filter(p => p.is_premium)?.length || 0
             };
 
-            const questionsStats = {
-                total: questionsResult.total || filteredQuestions?.length || 0,
-                active: filteredQuestions?.filter(q => q.is_active)?.length || 0,
-                inactive: filteredQuestions?.filter(q => !q.is_active)?.length || 0
-            };
-            console.log("Question statistics"+questionsStats);
-            setStats({
-                totalSubjects: subjectsStats.total,
-                activeSubjects: subjectsStats.active,
-                inactiveSubjects: subjectsStats.inactive,
-                totalPacks: packsStats.total,
-                activePacks: packsStats.active,
-                inactivePacks: packsStats.inactive,
-                premiumPacks: packsStats.premium,
-                totalQuestions: questionsStats.total,
-                activeQuestions: questionsStats.active,
-                inactiveQuestions: questionsStats.inactive
+            setStats(prev => {
+                const nextStats = {
+                    ...prev,
+                    totalSubjects: subjectsStats.total,
+                    activeSubjects: subjectsStats.active,
+                    inactiveSubjects: subjectsStats.inactive,
+                    totalPacks: packsStats.total,
+                    activePacks: packsStats.active,
+                    inactivePacks: packsStats.inactive,
+                    premiumPacks: packsStats.premium
+                };
+
+                if (questionsResult) {
+                    const qStats = questionsResult.overallStats || {
+                        total: questionsResult.total || questionsResult.questions?.length || 0,
+                        active: questionsResult.questions?.filter(q => q.is_active)?.length || 0,
+                        inactive: questionsResult.questions?.filter(q => !q.is_active)?.length || 0
+                    };
+                    nextStats.totalQuestions = qStats.total;
+                    nextStats.activeQuestions = qStats.active;
+                    nextStats.inactiveQuestions = qStats.inactive;
+                }
+
+                return nextStats;
             });
 
             
@@ -207,15 +217,22 @@ const ContentManagement = ({ onNavigate }) => {
     };
 
     useEffect(() => {
-        fetchContentData();
+        fetchContentData(filters, {}, { includeQuestions: activeTab === 'questions' });
     }, []);
 
     // Refetch data when filters change
     useEffect(() => {
         if (Object.keys(filters).length > 0) {
-            fetchContentData(filters);
+            fetchContentData(filters, { learningPacksPage: 1, questionsPage: 1 }, { includeQuestions: activeTab === 'questions' });
         }
     }, [filters]);
+
+    // Fetch questions when switching to the questions tab
+    useEffect(() => {
+        if (activeTab === 'questions') {
+            fetchContentData(filters, {}, { includeQuestions: true });
+        }
+    }, [activeTab]);
 
     // Pagination handlers
     const handleSubjectsPageChange = (page) => {
@@ -227,7 +244,7 @@ const ContentManagement = ({ onNavigate }) => {
     };
 
     const handleQuestionsPageChange = (page) => {
-        fetchContentData(filters, { questionsPage: page });
+        fetchContentData(filters, { questionsPage: page }, { includeQuestions: true });
     };
 
     // Toast helper functions
@@ -243,7 +260,7 @@ const ContentManagement = ({ onNavigate }) => {
     const handleToggleSubject = async (subjectId, isActive) => {
         try {
             await contentManagementService.toggleSubjectStatus(subjectId, isActive);
-            fetchContentData(); // Refresh data
+            fetchContentData(filters);
         } catch (error) {
             console.error('Error toggling subject:', error);
         }
@@ -252,7 +269,7 @@ const ContentManagement = ({ onNavigate }) => {
     const handleToggleLearningPack = async (packId, isActive) => {
         try {
             await contentManagementService.toggleLearningPackStatus(packId, isActive);
-            fetchContentData();
+            fetchContentData(filters);
         } catch (error) {
             console.error('Error toggling learning pack:', error);
         }
@@ -261,7 +278,7 @@ const ContentManagement = ({ onNavigate }) => {
     const handleToggleLearningPackPremium = async (packId, isPremium) => {
         try {
             await contentManagementService.toggleLearningPackPremium(packId, isPremium);
-            fetchContentData();
+            fetchContentData(filters);
         } catch (error) {
             console.error('Error toggling learning pack premium:', error);
         }
@@ -270,7 +287,7 @@ const ContentManagement = ({ onNavigate }) => {
     const handleToggleQuestion = async (questionId, isActive) => {
         try {
             await contentManagementService.toggleQuestionStatus(questionId, isActive);
-            fetchContentData();
+            fetchContentData(filters, {}, { includeQuestions: true });
         } catch (error) {
             console.error('Error toggling question:', error);
         }
@@ -280,7 +297,7 @@ const ContentManagement = ({ onNavigate }) => {
     const handleBulkToggleQuestions = async (questionIds, isActive) => {
         try {
             await contentManagementService.bulkToggleQuestions(questionIds, isActive);
-            fetchContentData();
+            fetchContentData(filters, {}, { includeQuestions: true });
         } catch (error) {
             console.error('Error bulk toggling questions:', error);
         }
@@ -289,7 +306,7 @@ const ContentManagement = ({ onNavigate }) => {
     const handleBulkToggleLearningPacks = async (packIds, isActive) => {
         try {
             await contentManagementService.bulkToggleLearningPacks(packIds, isActive);
-            fetchContentData();
+            fetchContentData(filters);
         } catch (error) {
             console.error('Error bulk toggling learning packs:', error);
         }
@@ -298,7 +315,7 @@ const ContentManagement = ({ onNavigate }) => {
     const handleBulkToggleLearningPacksPremium = async (packIds, isPremium) => {
         try {
             await contentManagementService.bulkToggleLearningPacksPremium(packIds, isPremium);
-            fetchContentData();
+            fetchContentData(filters);
         } catch (error) {
             console.error('Error bulk toggling learning packs premium:', error);
         }
@@ -438,7 +455,7 @@ const ContentManagement = ({ onNavigate }) => {
                         Enhanced Editor
                     </Button>
                     <Button
-                        onClick={fetchContentData}
+                        onClick={() => fetchContentData(filters)}
                         disabled={refreshing}
                         className="flex items-center gap-2"
                     >
@@ -554,7 +571,7 @@ const ContentManagement = ({ onNavigate }) => {
                                 currentPage={pagination.questions.currentPage}
                                 totalPages={pagination.questions.totalPages}
                                 totalItems={pagination.questions.totalItems}
-                                itemsPerPage={100}
+                                itemsPerPage={25}
                                 onPageChange={handleQuestionsPageChange}
                             />
                         </>

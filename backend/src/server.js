@@ -7,7 +7,8 @@ import subjectRoutes from './routes/subject.routes.js';
 import contentRoutes from './routes/content.routes.js';
 import analyticsRoutes from './routes/analytics.routes.js';
 import geminiErrorRoutes from './routes/geminiErrors.routes.js';
-import contentManagementRoute from './routes/contentManagement.routes.js'
+import contentManagementRoute from './routes/contentManagement.routes.js';
+import requireAdmin from './middleware/requireAdmin.js';
 dotenv.config();
 
 const app = express();
@@ -28,7 +29,8 @@ app.use(cors({
         }
         return callback(new Error('Not allowed by CORS'));
     },
-    credentials: true
+    credentials: true,
+    allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
 
@@ -40,7 +42,7 @@ app.use(express.raw({ limit: '100mb' }));
 // =======================================================
 
 
-// Health check endpoint
+// Health check endpoint (public)
 app.get('/api/health', (req, res) => {
     res.json({
         status: 'OK',
@@ -48,6 +50,9 @@ app.get('/api/health', (req, res) => {
         timestamp: new Date().toISOString()
     });
 });
+
+// Require authenticated admin for all other /api/* routes
+app.use('/api', requireAdmin);
 
 // API Routes
 app.use('/api/questions', questionRoutes);

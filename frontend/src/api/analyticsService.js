@@ -1,3 +1,5 @@
+import authFetch from './authFetch';
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
 /**
@@ -6,7 +8,7 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api'
  */
 export const getDashboardStats = async () => {
   try {
-    const res = await fetch(`${API_BASE_URL}/analytics/stats`, {
+    const res = await authFetch(`${API_BASE_URL}/analytics/stats`, {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -32,7 +34,7 @@ export const getDashboardStats = async () => {
  */
 export const getDashboardAnalytics = async () => {
   try {
-    const res = await fetch(`${API_BASE_URL}/analytics/dashboard`, {
+    const res = await authFetch(`${API_BASE_URL}/analytics/dashboard`, {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -71,7 +73,7 @@ export const getStudents = async (options = {}) => {
     if (search) url.searchParams.set('search', search);
     if (premiumOnly) url.searchParams.set('premium_only', 'true');
 
-    const res = await fetch(url.toString(), {
+    const res = await authFetch(url.toString(), {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -106,7 +108,7 @@ export const getStudentProgress = async (timeRange = 'week') => {
     const url = new URL(`${API_BASE_URL}/analytics/progress`);
     url.searchParams.set('timeRange', timeRange);
 
-    const res = await fetch(url.toString(), {
+    const res = await authFetch(url.toString(), {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -132,7 +134,7 @@ export const getStudentProgress = async (timeRange = 'week') => {
  */
 export const getPremiumAnalytics = async () => {
   try {
-    const res = await fetch(`${API_BASE_URL}/analytics/premium`, {
+    const res = await authFetch(`${API_BASE_URL}/analytics/premium`, {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -163,7 +165,7 @@ export const updateStudentPremiumStatus = async (studentId, isPremium, premiumUn
       ...(premiumUntil && { premium_until: premiumUntil })
     };
 
-    const res = await fetch(`${API_BASE_URL}/analytics/students/${studentId}/premium`, {
+    const res = await authFetch(`${API_BASE_URL}/analytics/students/${studentId}/premium`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -203,7 +205,7 @@ export const createManualSubscription = async (
       interval,
       product_id
     };
-    const res = await fetch(`${API_BASE_URL}/analytics/students/${studentId}/subscription`, {
+    const res = await authFetch(`${API_BASE_URL}/analytics/students/${studentId}/subscription`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -229,7 +231,7 @@ export const createManualSubscription = async (
  */
 export const getStudentDetails = async (studentId) => {
   try {
-    const res = await fetch(`${API_BASE_URL}/analytics/students/${studentId}`, {
+    const res = await authFetch(`${API_BASE_URL}/analytics/students/${studentId}`, {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -257,7 +259,7 @@ export const getSystemLogs = async (options = {}) => {
     if (type) url.searchParams.set('type', type);
     url.searchParams.set('limit', limit);
 
-    const res = await fetch(url.toString(), {
+    const res = await authFetch(url.toString(), {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -291,7 +293,7 @@ export const exportAnalyticsData = async (format = 'csv', filters = {}) => {
       if (value) url.searchParams.set(key, value);
     });
 
-    const res = await fetch(url.toString(), {
+    const res = await authFetch(url.toString(), {
       method: 'GET',
       credentials: 'include',
     });
@@ -314,7 +316,7 @@ export const exportAnalyticsData = async (format = 'csv', filters = {}) => {
  */
 export const createStudent = async (studentData) => {
   try {
-    const res = await fetch(`${API_BASE_URL}/analytics/students`, {
+    const res = await authFetch(`${API_BASE_URL}/analytics/students`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -340,7 +342,7 @@ export const createStudent = async (studentData) => {
  */
 export const updateStudent = async (studentId, studentData) => {
   try {
-    const res = await fetch(`${API_BASE_URL}/analytics/students/${studentId}`, {
+    const res = await authFetch(`${API_BASE_URL}/analytics/students/${studentId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
