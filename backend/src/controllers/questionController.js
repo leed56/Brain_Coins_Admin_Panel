@@ -1,4 +1,19 @@
-import { generateQuestions, generateQuestionsFromFile, generateSummaryFromFile } from '../services/geminiService.js';
+import { generateQuestions, generateQuestionsFromFile, generateSummaryFromFile, detectLanguageFromText } from '../services/geminiService.js';
+
+const normalizeLanguageCode = (language, fallbackText = '') => {
+  if (typeof language === 'string' && language.trim()) {
+    const lower = language.trim().toLowerCase();
+    if (lower === 'ta' || lower === 'tamil') return 'ta';
+    if (lower === 'si' || lower === 'sinhala') return 'si';
+    if (lower === 'en' || lower === 'english') return 'en';
+  }
+  if (fallbackText) {
+    const detected = detectLanguageFromText(fallbackText);
+    if (detected === 'Tamil') return 'ta';
+    if (detected === 'Sinhala') return 'si';
+  }
+  return 'en';
+};
 import {
   saveQuestions,
   getAllQuestions,
@@ -238,6 +253,7 @@ export const generateQuestionsFromFileHandler = async (req, res) => {
         title: pack_title || `Auto Pack - ${new Date().toLocaleDateString()}`,
         description: pack_description || 'Auto-created for AI question generation',
         difficulty: pack_difficulty || difficulty || 'Medium',
+        language: normalizeLanguageCode(language, pack_title),
         is_active: true
       });
 

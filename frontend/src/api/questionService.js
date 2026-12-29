@@ -3,7 +3,40 @@
  * Handles API calls to backend for question generation
  */
 
+import authFetch from './authFetch';
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+
+const deriveQuestionLanguage = (q) => {
+  const rawLang = q?.language || q?.learning_packs?.language;
+  if (typeof rawLang === 'string' && rawLang.trim()) {
+    const lower = rawLang.trim().toLowerCase();
+    if (lower === 'ta' || lower === 'tamil') return 'Tamil';
+    if (lower === 'si' || lower === 'sinhala') return 'Sinhala';
+    if (lower === 'en' || lower === 'english') return 'English';
+  }
+  const text = q?.question || q?.question_text || q?.question_text_ta || q?.question_text_si || '';
+  if (typeof text === 'string' && text.length > 0) {
+    const cleaned = text.replace(/\\[a-zA-Z]+/g, ' ');
+    let ta = 0;
+    let si = 0;
+    let en = 0;
+    for (let i = 0; i < cleaned.length; i++) {
+      const code = cleaned.charCodeAt(i);
+      if (code >= 0x0B80 && code <= 0x0BFF) ta++;
+      else if (code >= 0x0D80 && code <= 0x0DFF) si++;
+      else if ((code >= 0x41 && code <= 0x5A) || (code >= 0x61 && code <= 0x7A)) en++;
+    }
+    const total = ta + si + en;
+    if (total > 0) {
+      if (ta >= 3 && ta / total >= 0.15 && ta >= si) return 'Tamil';
+      if (si >= 3 && si / total >= 0.15 && si > ta) return 'Sinhala';
+      if (ta > si && ta > en) return 'Tamil';
+      if (si > ta && si > en) return 'Sinhala';
+    }
+  }
+  return 'English';
+};
 
 // Helper: Normalize question to UI shape
 const normalizeQuestion = (q) => ({
@@ -17,7 +50,7 @@ const normalizeQuestion = (q) => ({
   diagram: q.diagram || undefined,
   reasoning: q.reasoning || undefined,
   explanations: q.explanations || q.explanation || q.explanation_si || q.explanation_ta || '',
-  language: q.language || 'English',
+  language: deriveQuestionLanguage(q),
   generated: q.generated !== undefined ? q.generated : true
 });
 
@@ -43,7 +76,7 @@ export const generateQuestionsFromFile = async (fileUrl, fileType, options = {})
       throw new Error('Please select a learning pack');
     }
 
-    const response = await fetch(`${API_BASE_URL}/questions/generate-from-file`, {
+    const response = await authFetch(`${API_BASE_URL}/questions/generate-from-file`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -84,7 +117,7 @@ export const generateQuestionsFromFile = async (fileUrl, fileType, options = {})
  */
 export const getSummaryByPack = async (pack_id) => {
   try {
-    const res = await fetch(`${API_BASE_URL}/questions/summaries/${pack_id}`);
+    const res = await authFetch(`${API_BASE_URL}/questions/summaries/${pack_id}`);
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.error || 'Failed to fetch summary');
@@ -103,7 +136,7 @@ export const getSummaryByPack = async (pack_id) => {
  */
 export const upsertSummaryByPack = async (pack_id, bullets) => {
   try {
-    const res = await fetch(`${API_BASE_URL}/questions/summaries/${pack_id}`, {
+    const res = await authFetch(`${API_BASE_URL}/questions/summaries/${pack_id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ bullets })
@@ -128,7 +161,7 @@ export const upsertSummaryByPack = async (pack_id, bullets) => {
  */
 export const createQuestion = async (payload) => {
   try {
-    const response = await fetch(`${API_BASE_URL}/questions`, {
+    const response = await authFetch(`${API_BASE_URL}/questions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -163,7 +196,7 @@ export const generateQuestionsFromText = async (content, options = {}) => {
       types = ['MCQ', 'FIIB', 'TF', 'HOQ', 'Summary']
     } = options;
 
-    const response = await fetch(`${API_BASE_URL}/questions/generate`, {
+    const response = await authFetch(`${API_BASE_URL}/questions/generate`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -198,7 +231,7 @@ export const generateQuestionsFromText = async (content, options = {}) => {
  */
 export const updateQuestion = async (questionId, updates) => {
   try {
-    const response = await fetch(`${API_BASE_URL}/questions/${questionId}`, {
+    const response = await authFetch(`${API_BASE_URL}/questions/${questionId}`, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
@@ -227,7 +260,7 @@ export const updateQuestion = async (questionId, updates) => {
  */
 export const updateQuestionDifficulty = async (questionId, difficulty) => {
   try {
-    const response = await fetch(`${API_BASE_URL}/questions/${questionId}/difficulty`, {
+    const response = await authFetch(`${API_BASE_URL}/questions/${questionId}/difficulty`, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
@@ -255,7 +288,7 @@ export const updateQuestionDifficulty = async (questionId, difficulty) => {
  */
 export const deleteQuestion = async (questionId) => {
   try {
-    const response = await fetch(`${API_BASE_URL}/questions/${questionId}`, {
+    const response = await authFetch(`${API_BASE_URL}/questions/${questionId}`, {
       method: 'DELETE'
     });
 
@@ -287,7 +320,7 @@ export const previewFromFile = async (fileUrl, fileType, options = {}) => {
     packDescription: options.packDescription || ''  // Add pack description for context
   };
   
-  const res = await fetch(`${API_BASE_URL}/questions/preview-from-file`, {
+  const res = await authFetch(`${API_BASE_URL}/questions/preview-from-file`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
@@ -310,7 +343,7 @@ export const previewFromFile = async (fileUrl, fileType, options = {}) => {
 };
 
 export const approveFromPreview = async ({ pack_id, questions, summary_bullets, language, difficulty, bloom_level }) => {
-  const res = await fetch(`${API_BASE_URL}/questions/approve-from-preview`, {
+  const res = await authFetch(`${API_BASE_URL}/questions/approve-from-preview`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',

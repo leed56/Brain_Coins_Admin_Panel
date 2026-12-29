@@ -24,6 +24,31 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
 });
 
 /**
+ * Verify whether a Supabase user has admin privileges
+ * Checks app_metadata.role === 'admin' first, then profiles.is_admin / profiles.role
+ * @param {Object} user - Supabase auth user
+ * @returns {Promise<boolean>}
+ */
+export const verifyAdminUser = async (user) => {
+  if (!user) return false;
+  if (user.app_metadata?.role === 'admin') return true;
+
+  try {
+    const { data: profile, error } = await supabase
+      .from('profiles')
+      .select('is_admin, role')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    if (error || !profile) return false;
+    return profile.is_admin === true || profile.role === 'admin';
+  } catch (err) {
+    console.error('[Frontend] Admin verification error:', err);
+    return false;
+  }
+};
+
+/**
  * Sign in admin user with email and password
  * @param {string} email - Admin email address
  * @param {string} password - Admin password
@@ -43,6 +68,12 @@ export const signInAdmin = async (email, password) => {
 
     if (!data.user || !data.session) {
       throw new Error('Invalid authentication response');
+    }
+
+    const isAdmin = await verifyAdminUser(data.user);
+    if (!isAdmin) {
+      await supabase.auth.signOut().catch(() => {});
+      throw new Error('Access denied: Admin privileges required.');
     }
 
     return {

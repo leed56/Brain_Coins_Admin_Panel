@@ -4,7 +4,22 @@ import {
   getLearningPackWithSubject,
   createLearningPack
 } from '../services/learningPackService.js';
-import { generateLearningPacksFromBase64, generateQuestions } from '../services/geminiService.js';
+import { generateLearningPacksFromBase64, generateQuestions, detectLanguageFromText } from '../services/geminiService.js';
+
+const normalizeLanguageCode = (language, fallbackText = '') => {
+  if (typeof language === 'string' && language.trim()) {
+    const lower = language.trim().toLowerCase();
+    if (lower === 'ta' || lower === 'tamil') return 'ta';
+    if (lower === 'si' || lower === 'sinhala') return 'si';
+    if (lower === 'en' || lower === 'english') return 'en';
+  }
+  if (fallbackText) {
+    const detected = detectLanguageFromText(fallbackText);
+    if (detected === 'Tamil') return 'ta';
+    if (detected === 'Sinhala') return 'si';
+  }
+  return 'en';
+};
 
 // Multer configuration - Use memory storage for Vercel (serverless)
 const upload = multer({
@@ -84,8 +99,7 @@ const createLearningPackHandler = async (req, res) => {
         error: 'grade must be in format: Grade 6, Grade 7, ..., Grade 11'
       });
     }
-    const validLanguages = ['en', 'si', 'ta'];
-    const finalLanguage = validLanguages.includes(language) ? language : 'en';
+    const finalLanguage = normalizeLanguageCode(language, title);
     const pack = await createLearningPack({
       subject_id,
       grade: grade, // Store the string "Grade 11" directly

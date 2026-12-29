@@ -40,8 +40,8 @@ const Dashboard = ({ onLogout, user, students, progressData, questions, setQuest
           description: 'Enhanced question editing interface'
         },
         {
-          id: 'configuration',
-          label: 'Configuration',
+          id: 'systemlogs',
+          label: 'System Logs',
           icon: AlertCircle,
           description: 'System settings and error logs'
         },

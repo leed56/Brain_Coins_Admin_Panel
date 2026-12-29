@@ -40,13 +40,16 @@ const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
 function detectLanguageFromText(text) {
   if (!text || typeof text !== 'string') return 'English';
 
+  // Strip LaTeX commands (e.g. \frac, \sqrt, \times) before counting Latin letters
+  const cleanedText = text.replace(/\\[a-zA-Z]+/g, ' ');
+
   // Count characters in each Unicode range
   let sinhalaCount = 0;
   let tamilCount = 0;
   let englishCount = 0;
 
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
+  for (let i = 0; i < cleanedText.length; i++) {
+    const code = cleanedText.charCodeAt(i);
 
     // Sinhala Unicode range: 0D80-0DFF
     if (code >= 0x0D80 && code <= 0x0DFF) {
@@ -62,7 +65,21 @@ function detectLanguageFromText(text) {
     }
   }
 
-  // Determine primary language based on character count
+  const totalLetters = sinhalaCount + tamilCount + englishCount;
+  if (totalLetters === 0) return 'English';
+
+  // Classify as Tamil or Sinhala if native script chars are >= 3 and >= 15% of total letters
+  const tamilRatio = tamilCount / totalLetters;
+  const sinhalaRatio = sinhalaCount / totalLetters;
+
+  if (tamilCount >= 3 && tamilRatio >= 0.15 && tamilCount >= sinhalaCount) {
+    return 'Tamil';
+  }
+  if (sinhalaCount >= 3 && sinhalaRatio >= 0.15 && sinhalaCount > tamilCount) {
+    return 'Sinhala';
+  }
+
+  // Fallback to simple majority
   if (sinhalaCount > tamilCount && sinhalaCount > englishCount) {
     return 'Sinhala';
   } else if (tamilCount > sinhalaCount && tamilCount > englishCount) {

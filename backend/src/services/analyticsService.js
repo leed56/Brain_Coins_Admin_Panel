@@ -1,5 +1,15 @@
 import { createClient } from '@supabase/supabase-js';
 
+export const calculateProgressStats = (progress) => {
+  const completed = new Set(Array.isArray(progress?.completed_sections) ? progress.completed_sections : []).size;
+  const total = Number(progress?.total_sections) || 0;
+  if (total <= 0) {
+    return { completed, total: 0, percentage: 0 };
+  }
+  const percentage = Math.min(100, Math.max(0, Math.round((completed / total) * 100)));
+  return { completed, total, percentage };
+};
+
 class AnalyticsService {
   constructor() {
     this.supabase = createClient(
@@ -49,11 +59,10 @@ class AnalyticsService {
       let avgProgress = 0;
       if (progressData && progressData.length > 0) {
         const totalProgress = progressData.reduce((sum, progress) => {
-          const completed = progress.completed_sections?.length || 0;
-          const total = progress.total_sections || 1;
-          return sum + (completed / total) * 100;
+          const { percentage } = calculateProgressStats(progress);
+          return sum + percentage;
         }, 0);
-        avgProgress = Math.round(totalProgress / progressData.length);
+        avgProgress = Math.min(100, Math.max(0, Math.round(totalProgress / progressData.length)));
       }
 
       // Get students with highest streaks
@@ -97,9 +106,8 @@ class AnalyticsService {
 
       // Get progress completion stats
       const completedModules = progressData?.filter(progress => {
-        const completed = progress.completed_sections?.length || 0;
-        const total = progress.total_sections || 1;
-        return completed >= total;
+        const { completed, total } = calculateProgressStats(progress);
+        return total > 0 && completed >= total;
       }).length || 0;
 
       return {
@@ -168,9 +176,7 @@ class AnalyticsService {
 
       // Calculate progress metrics
       const progressMetrics = progressData?.map(progress => {
-        const completed = progress.completed_sections?.length || 0;
-        const total = progress.total_sections || 1;
-        const percentage = Math.round((completed / total) * 100);
+        const { completed, total, percentage } = calculateProgressStats(progress);
         
         return {
           id: progress.id,
@@ -240,7 +246,7 @@ class AnalyticsService {
           revenue: {
             total: totalRevenue,
             monthly: monthlyRevenue,
-            currency: 'USD'
+            currency: 'LKR'
           },
           subscriptionCount: subscriptions?.length || 0
         }

@@ -1,63 +1,63 @@
 
 import { supabaseAdmin as supabase } from '../services/supabaseService.js';
+import { calculateProgressStats } from '../services/analyticsService.js';
 
 console.log('✅ Analytics Controller: Using shared Supabase client');
+
+const fetchRealTimeStatsData = async () => {
+  const today = new Date().toISOString().split('T')[0];
+
+  const { count: totalStudents, error: totalError } = await supabase
+    .from('profiles')
+    .select('*', { count: 'exact', head: true });
+
+  if (totalError) {
+    console.error('❌ Error fetching total students:', totalError);
+    throw totalError;
+  }
+
+  const { count: premiumStudents, error: premiumError } = await supabase
+    .from('profiles')
+    .select('*', { count: 'exact', head: true })
+    .eq('is_premium', true);
+
+  if (premiumError) throw premiumError;
+
+  const { count: activeToday, error: activeError } = await supabase
+    .from('profiles')
+    .select('*', { count: 'exact', head: true })
+    .eq('streak_last_updated', today);
+
+  if (activeError) throw activeError;
+
+  const { data: progressData, error: progressError } = await supabase
+    .from('user_learning_progress')
+    .select('completed_sections, total_sections');
+
+  let avgProgress = 0;
+  if (progressData && progressData.length > 0 && !progressError) {
+    const totalProgress = progressData.reduce((sum, progress) => {
+      const { percentage } = calculateProgressStats(progress);
+      return sum + percentage;
+    }, 0);
+    avgProgress = Math.min(100, Math.max(0, Math.round(totalProgress / progressData.length)));
+  }
+
+  return {
+    totalStudents: totalStudents || 0,
+    premiumStudents: premiumStudents || 0,
+    activeToday: activeToday || 0,
+    averageProgress: avgProgress,
+    completedModules: progressData?.length || 0
+  };
+};
 
 class AnalyticsController {
   // Get real-time stats for frontend cards
   async getRealTimeStats(req, res) {
     try {
       console.log('📊 Fetching real-time stats...');
-      const today = new Date().toISOString().split('T')[0];
-
-      // Get total students count
-      const { count: totalStudents, error: totalError } = await supabase
-        .from('profiles')
-        .select('*', { count: 'exact', head: true });
-
-      if (totalError) {
-        console.error('❌ Error fetching total students:', totalError);
-        throw totalError;
-      }
-
-      // Get premium students count
-      const { count: premiumStudents, error: premiumError } = await supabase
-        .from('profiles')
-        .select('*', { count: 'exact', head: true })
-        .eq('is_premium', true);
-
-      if (premiumError) throw premiumError;
-
-      // Get today's active students
-      const { count: activeToday, error: activeError } = await supabase
-        .from('profiles')
-        .select('*', { count: 'exact', head: true })
-        .eq('streak_last_updated', today);
-
-      if (activeError) throw activeError;
-
-      // Get average progress
-      const { data: progressData, error: progressError } = await supabase
-        .from('user_learning_progress')
-        .select('completed_sections, total_sections');
-
-      let avgProgress = 0;
-      if (progressData && progressData.length > 0 && !progressError) {
-        const totalProgress = progressData.reduce((sum, progress) => {
-          const completed = progress.completed_sections?.length || 0;
-          const total = progress.total_sections || 1;
-          return sum + (completed / total) * 100;
-        }, 0);
-        avgProgress = Math.round(totalProgress / progressData.length);
-      }
-
-      const stats = {
-        totalStudents: totalStudents || 0,
-        premiumStudents: premiumStudents || 0,
-        activeToday: activeToday || 0,
-        averageProgress: avgProgress,
-        completedModules: progressData?.length || 0
-      };
+      const stats = await fetchRealTimeStatsData();
 
       console.log('📊 Stats fetched:', stats);
 
@@ -232,9 +232,7 @@ class AnalyticsController {
 
       // Build progress metrics
       const progressMetrics = progressData.map(progress => {
-        const completed = progress.completed_sections?.length || 0;
-        const total = progress.total_sections || 1;
-        const percentage = Math.round((completed / total) * 100);
+        const { completed, total, percentage } = calculateProgressStats(progress);
 
         const student = studentMap[progress.user_id];
         const pack = packMap[progress.pack_id];
@@ -268,14 +266,12 @@ class AnalyticsController {
     try {
       console.log('📋 Fetching dashboard overview...');
 
-      // Get basic stats
-      const statsResult = await this.getRealTimeStats(req, res);
+      const stats = await fetchRealTimeStatsData();
 
-      // You can add more detailed data here later
       res.json({
         success: true,
         data: {
-          overview: statsResult?.data || {},
+          overview: stats,
           message: 'Dashboard overview data'
         }
       });

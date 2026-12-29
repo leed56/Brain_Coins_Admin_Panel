@@ -357,11 +357,9 @@ class ContentManagementController {
       };
       
 
-      // Only add pagination if both page and limit are provided
-      if (page && limit) {
-        filters.page = parseInt(page);
-        filters.limit = parseInt(limit);
-      }
+      // Cap limit (default 25, max 50)
+      filters.page = Math.max(1, parseInt(page, 10) || 1);
+      filters.limit = Math.min(50, Math.max(1, parseInt(limit, 10) || 25));
 
       const result = await contentManagementService.getQuestions(filters);
 
@@ -372,12 +370,14 @@ class ContentManagementController {
         });
       }
 
+      const effectiveLimit = result.limit || filters.limit || 25;
+
       res.json({
         success: true,
         questions: result.questions,
         total: result.total,
-        page: filters.page || 1,
-        totalPages: filters.limit ? Math.ceil(result.total / filters.limit) : Math.ceil(result.total / 10),
+        page: result.page || filters.page || 1,
+        totalPages: Math.max(1, Math.ceil((result.total || 0) / effectiveLimit)),
         overallStats: result.overallStats
       });
 

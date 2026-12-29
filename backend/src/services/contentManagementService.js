@@ -565,18 +565,37 @@ class ContentManagementService {
         if (packIds.length === 0) {
           return {
             success: true,
-            data: [],
-            total: 0
+            questions: [],
+            total: 0,
+            overallStats: {
+              total: 0,
+              active: 0,
+              inactive: 0
+            }
           };
         }
       }
+
+      const page = Math.max(1, parseInt(filters.page, 10) || 1);
+      const limit = Math.min(50, Math.max(1, parseInt(filters.limit, 10) || 25));
+      const offset = (page - 1) * limit;
+
+      const isFiltered = Boolean(
+        filters.search ||
+        filters.pack_id ||
+        packIds ||
+        filters.question_type ||
+        filters.difficulty ||
+        filters.is_active !== undefined
+      );
+      const countMode = isFiltered ? 'exact' : 'estimated';
 
       let query = this.supabase
         .from('questions')
         .select(`
           *,
-          learning_packs(title, title_si, title_ta, grade, subjects(name))
-        `, { count: 'exact' })
+          learning_packs(title, title_si, title_ta, grade, language, subjects(name))
+        `, { count: countMode })
         .order('display_order', { ascending: true });
 
       if (filters.search) {
@@ -603,40 +622,60 @@ class ContentManagementService {
       if (filters.is_active !== undefined) {
         query = query.eq('is_active', filters.is_active);
       }
-      // Show both active and inactive questions by default
 
-      if (filters.page && filters.limit) {
-        const offset = (filters.page - 1) * filters.limit;
-        query = query.range(offset, offset + filters.limit - 1);
-      }
+      query = query.range(offset, offset + limit - 1);
 
       const { data: questions, error, count } = await query;
 
       if (error) throw error;
 
-      // Language filtering is now handled at the pack level in the packIds filter above
-      let filteredQuestions = questions || [];
+      const filteredQuestions = questions || [];
 
-      // Get overall statistics for ALL questions (not just current page or filtered results)
-      let statsQuery = this.supabase
-        .from('questions')
-        .select('is_active');
-      
-      // DON'T apply any filters to stats query - we want to count ALL questions in database
+      // Lightweight head-only counts (never scan full questions table)
+      const applyNonStatusFilters = (q) => {
+        let next = q;
+        if (filters.search) {
+          next = next.or(`question_text.ilike.%${filters.search}%,question_text_si.ilike.%${filters.search}%,question_text_ta.ilike.%${filters.search}%`);
+        }
+        if (filters.pack_id) next = next.eq('pack_id', filters.pack_id);
+        if (packIds) next = next.in('pack_id', packIds);
+        if (filters.question_type) next = next.eq('question_type', filters.question_type);
+        if (filters.difficulty) next = next.eq('difficulty', filters.difficulty);
+        return next;
+      };
 
-      const { data: allQuestionsStats, error: statsError } = await statsQuery;
-      if (statsError) {
-        console.error('Questions stats query error:', statsError);
+      const hasNonStatusFilters = Boolean(
+        filters.search || filters.pack_id || packIds || filters.question_type || filters.difficulty
+      );
+      const statsCountMode = hasNonStatusFilters ? 'exact' : 'estimated';
+
+      let totalCount = count || 0;
+      if (filters.is_active !== undefined) {
+        const { count: unscopedTotal, error: totalStatsError } = await applyNonStatusFilters(
+          this.supabase.from('questions').select('id', { count: statsCountMode, head: true })
+        );
+        if (!totalStatsError && typeof unscopedTotal === 'number') {
+          totalCount = unscopedTotal;
+        }
       }
-      
-      const activeCount = allQuestionsStats?.filter(q => q.is_active === true)?.length || 0;
-      const totalCount = allQuestionsStats?.length || 0;
-      const inactiveCount = totalCount - activeCount;
+
+      const { count: activeHeadCount, error: activeStatsError } = await applyNonStatusFilters(
+        this.supabase.from('questions').select('id', { count: statsCountMode, head: true })
+      ).eq('is_active', true);
+
+      if (activeStatsError) {
+        console.error('Questions active stats count error:', activeStatsError);
+      }
+
+      const activeCount = typeof activeHeadCount === 'number' ? activeHeadCount : 0;
+      const inactiveCount = Math.max(0, totalCount - activeCount);
 
       return {
         success: true,
         questions: filteredQuestions,
-        total: count || filteredQuestions.length,
+        total: count ?? filteredQuestions.length,
+        page,
+        limit,
         overallStats: {
           total: totalCount,
           active: activeCount,

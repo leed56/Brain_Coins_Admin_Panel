@@ -1,4 +1,6 @@
 // api/contentManagementService.js
+import authFetch from './authFetch';
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
 // SUBJECTS API
@@ -18,7 +20,7 @@ export const getSubjects = async (options = {}) => {
     if (subject_id) url.searchParams.set('subject_id', subject_id);
     if (grade) url.searchParams.set('grade', grade);
 
-    const res = await fetch(url.toString(), {
+    const res = await authFetch(url.toString(), {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -46,7 +48,7 @@ export const getSubjects = async (options = {}) => {
 
 export const toggleSubjectStatus = async (subjectId, isActive) => {
   try {
-    const res = await fetch(`${API_BASE_URL}/content-management/subjects/${subjectId}/status`, {
+    const res = await authFetch(`${API_BASE_URL}/content-management/subjects/${subjectId}/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -77,7 +79,7 @@ export const getContentHierarchy = async (filters = {}) => {
     if (grade) url.searchParams.set('grade', grade);
     if (subject_id) url.searchParams.set('subject_id', subject_id);
 
-    const res = await fetch(url.toString(), {
+    const res = await authFetch(url.toString(), {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -124,7 +126,7 @@ export const getLearningPacks = async (options = {}) => {
     if (is_active !== undefined) url.searchParams.set('is_active', is_active);
     if (is_premium !== undefined) url.searchParams.set('is_premium', is_premium);
 
-    const res = await fetch(url.toString(), {
+    const res = await authFetch(url.toString(), {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -152,7 +154,7 @@ export const getLearningPacks = async (options = {}) => {
 
 export const toggleLearningPackStatus = async (packId, isActive) => {
   try {
-    const res = await fetch(`${API_BASE_URL}/content-management/learning-packs/${packId}/status`, {
+    const res = await authFetch(`${API_BASE_URL}/content-management/learning-packs/${packId}/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -175,7 +177,7 @@ export const toggleLearningPackStatus = async (packId, isActive) => {
 
 export const toggleLearningPackPremium = async (packId, isPremium) => {
   try {
-    const res = await fetch(`${API_BASE_URL}/content-management/learning-packs/${packId}/premium`, {
+    const res = await authFetch(`${API_BASE_URL}/content-management/learning-packs/${packId}/premium`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -198,7 +200,7 @@ export const toggleLearningPackPremium = async (packId, isPremium) => {
 
 export const updateLearningPack = async (packId, packData) => {
   try {
-    const res = await fetch(`${API_BASE_URL}/content-management/learning-packs/${packId}`, {
+    const res = await authFetch(`${API_BASE_URL}/content-management/learning-packs/${packId}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -221,7 +223,7 @@ export const updateLearningPack = async (packId, packData) => {
 
 export const updateSubject = async (subjectId, subjectData) => {
   try {
-    const res = await fetch(`${API_BASE_URL}/content-management/subjects/${subjectId}`, {
+    const res = await authFetch(`${API_BASE_URL}/content-management/subjects/${subjectId}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -244,7 +246,7 @@ export const updateSubject = async (subjectId, subjectData) => {
 
 export const deleteLearningPack = async (packId) => {
   try {
-    const res = await fetch(`${API_BASE_URL}/content-management/learning-packs/${packId}`, {
+    const res = await authFetch(`${API_BASE_URL}/content-management/learning-packs/${packId}`, {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -295,7 +297,7 @@ export const getQuestions = async (options = {}) => {
     if (subject_id) url.searchParams.set('subject_id', subject_id);
     if (grade) url.searchParams.set('grade', grade);
 
-    const res = await fetch(url.toString(), {
+    const res = await authFetch(url.toString(), {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -323,7 +325,7 @@ export const getQuestions = async (options = {}) => {
 
 export const toggleQuestionStatus = async (questionId, isActive) => {
   try {
-    const res = await fetch(`${API_BASE_URL}/content-management/questions/${questionId}/status`, {
+    const res = await authFetch(`${API_BASE_URL}/content-management/questions/${questionId}/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -346,7 +348,7 @@ export const toggleQuestionStatus = async (questionId, isActive) => {
 
 export const updateQuestion = async (questionId, questionData) => {
   try {
-    const res = await fetch(`${API_BASE_URL}/content-management/questions/${questionId}`, {
+    const res = await authFetch(`${API_BASE_URL}/content-management/questions/${questionId}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -369,7 +371,7 @@ export const updateQuestion = async (questionId, questionData) => {
 
 export const deleteQuestion = async (questionId) => {
   try {
-    const res = await fetch(`${API_BASE_URL}/content-management/questions/${questionId}`, {
+    const res = await authFetch(`${API_BASE_URL}/content-management/questions/${questionId}`, {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -392,7 +394,7 @@ export const deleteQuestion = async (questionId) => {
 // BULK OPERATIONS API
 export const bulkToggleQuestions = async (questionIds, isActive) => {
   try {
-    const res = await fetch(`${API_BASE_URL}/content-management/questions/bulk/status`, {
+    const res = await authFetch(`${API_BASE_URL}/content-management/questions/bulk/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -415,7 +417,7 @@ export const bulkToggleQuestions = async (questionIds, isActive) => {
 
 export const bulkToggleLearningPacks = async (packIds, isActive) => {
   try {
-    const res = await fetch(`${API_BASE_URL}/content-management/learning-packs/bulk/status`, {
+    const res = await authFetch(`${API_BASE_URL}/content-management/learning-packs/bulk/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -438,7 +440,7 @@ export const bulkToggleLearningPacks = async (packIds, isActive) => {
 
 export const bulkToggleLearningPacksPremium = async (packIds, isPremium) => {
   try {
-    const res = await fetch(`${API_BASE_URL}/content-management/learning-packs/bulk/premium`, {
+    const res = await authFetch(`${API_BASE_URL}/content-management/learning-packs/bulk/premium`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',

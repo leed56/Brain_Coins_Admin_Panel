@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { getCurrentSession, onAuthStateChange, signOutAdmin } from '../lib/supabaseClient';
+import { getCurrentSession, onAuthStateChange, signOutAdmin, verifyAdminUser } from '../lib/supabaseClient';
 
 const AuthContext = createContext();
 
@@ -17,28 +17,41 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [session, setSession] = useState(null);
 
+  const applyVerifiedSession = async (nextSession) => {
+    if (!nextSession?.user) {
+      setUser(null);
+      setSession(null);
+      setIsLoggedIn(false);
+      return;
+    }
+
+    const isAdmin = await verifyAdminUser(nextSession.user);
+    if (!isAdmin) {
+      console.warn('[AuthContext] Non-admin session detected — signing out.');
+      await signOutAdmin().catch(() => {});
+      setUser(null);
+      setSession(null);
+      setIsLoggedIn(false);
+      return;
+    }
+
+    setUser({
+      id: nextSession.user.id,
+      email: nextSession.user.email,
+      name: nextSession.user.user_metadata?.name || nextSession.user.email.split('@')[0],
+    });
+    setSession(nextSession);
+    setIsLoggedIn(true);
+  };
+
   // Check for existing session on mount
   useEffect(() => {
     checkSession();
 
     // Listen for auth state changes
-    const { data: authListener } = onAuthStateChange((event, session) => {
-      console.log('Auth state changed:', event, session);
-      
-      if (session?.user) {
-        setUser({
-          id: session.user.id,
-          email: session.user.email,
-          name: session.user.user_metadata?.name || session.user.email.split('@')[0],
-        });
-        setSession(session);
-        setIsLoggedIn(true);
-      } else {
-        setUser(null);
-        setSession(null);
-        setIsLoggedIn(false);
-      }
-      
+    const { data: authListener } = onAuthStateChange(async (event, nextSession) => {
+      console.log('Auth state changed:', event);
+      await applyVerifiedSession(nextSession);
       setLoading(false);
     });
 
@@ -49,17 +62,8 @@ export const AuthProvider = ({ children }) => {
 
   const checkSession = async () => {
     try {
-      const { session } = await getCurrentSession();
-      
-      if (session?.user) {
-        setUser({
-          id: session.user.id,
-          email: session.user.email,
-          name: session.user.user_metadata?.name || session.user.email.split('@')[0],
-        });
-        setSession(session);
-        setIsLoggedIn(true);
-      }
+      const { session: currentSession } = await getCurrentSession();
+      await applyVerifiedSession(currentSession);
     } catch (error) {
       console.error('Session check error:', error);
     } finally {
